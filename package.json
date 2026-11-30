@@ -1,6 +1,6 @@
 {
   "name": "@notaas/danfse-viewer",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Parser de XML e visualizador da NFS-e Nacional para PDF/HTML. Implementação open-source de referência para o DANFSe v2.0 conforme a Nota Técnica NT-008.",
   "type": "module",
   "main": "dist/index.js",
@@ -22,7 +22,7 @@
   "author": "we.digi",
   "license": "MIT",
   "dependencies": {
-    "fast-xml-parser": "^5.5.11",
+    "fast-xml-parser": "^5.12.1",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

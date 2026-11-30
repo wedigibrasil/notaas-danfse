@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DanfseXmlParser } from './parser.js';
+import { DanfseHtmlBuilder } from './builder.js';
 
 // toLocaleString('pt-BR', { style: 'currency', ... }) usa NBSP (U+00A0) entre "R$" e o
 // número, não um espaço comum — normaliza pra evitar comparações frágeis quebrando por
@@ -113,5 +114,71 @@ describe('DanfseXmlParser — "Totais Aproximados dos Tributos" (Lei da Transpar
     expect(data.infoCompl).toContain('Estaduais: 0,00%');
     expect(data.infoCompl).toContain('Municipais: 0,00%');
     expect(data.infoCompl).not.toMatch(/\d\.\d\d%/); // nunca ponto decimal
+  });
+});
+
+describe('DanfseXmlParser — v1.0.11 (NT-009, CNPJ alfanumérico, CAEPF e namespace)', () => {
+  it('lê CST e cClassTrib diretamente sob <trib> no leiaute NT-009 (sem <gIBSCBS>)', async () => {
+    const nt009Xml = SAMPLE_XML.replace(
+      '<valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores>',
+      '<valores><trib><CST>200</CST><cClassTrib>200046</cClassTrib></trib></valores>'
+    );
+    const data = await new DanfseXmlParser().parse(nt009Xml);
+    expect(data.cstClass).toBe('200 / 200046');
+  });
+
+  it('lê CST e cClassTrib sob <trib> quando há <gIBSCBS> com cCredPres após <cClassTrib>', async () => {
+    const nt009Xml = SAMPLE_XML.replace(
+      '<valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores>',
+      '<valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><cCredPres>01</cCredPres></gIBSCBS></trib></valores>'
+    );
+    const data = await new DanfseXmlParser().parse(nt009Xml);
+    expect(data.cstClass).toBe('000 / 000001');
+  });
+
+  it('lê <vAjusteBC><vAjusteBCISSQN> (NT-009) quando vCalcDR/vDR estão ausentes e evita dupla contagem quando vCalcDR existe', async () => {
+    const semVCalcDR = SAMPLE_XML.replace(
+      '<vServPrest><vServ>100.00</vServ></vServPrest>',
+      '<vServPrest><vServ>100.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>25.50</vAjusteBCISSQN></vAjusteBC>'
+    );
+    const data1 = await new DanfseXmlParser().parse(semVCalcDR);
+    expect(normSpace(data1.totDedRed)).toBe('R$ 25,50');
+
+    const comVCalcDR = semVCalcDR.replace(
+      '<valores><vLiq>100.00</vLiq></valores>',
+      '<valores><vCalcDR>25.50</vCalcDR><vLiq>100.00</vLiq></valores>'
+    );
+    const data2 = await new DanfseXmlParser().parse(comVCalcDR);
+    expect(normSpace(data2.totDedRed)).toBe('R$ 25,50');
+  });
+
+  it('formata CNPJ alfanumérico de 14 caracteres corretamente', async () => {
+    const alfaXml = SAMPLE_XML.replace(/11222333000181/g, '12ABC345000199');
+    const data = await new DanfseXmlParser().parse(alfaXml);
+    expect(data.prestador.doc).toBe('12.ABC.345/0001-99');
+  });
+
+  it('extrai e renderiza CAEPF do prestador no DanfseHtmlBuilder', async () => {
+    const caepfXml = SAMPLE_XML.replace(
+      '<prest><CNPJ>11222333000181</CNPJ></prest>',
+      '<prest><CPF>11122233344</CPF><CAEPF>12345678901234</CAEPF><IM>9988</IM></prest>'
+    );
+    const data = await new DanfseXmlParser().parse(caepfXml);
+    expect(data.prestador.CAEPF).toBe('123.456.789/012-34');
+    const html = new DanfseHtmlBuilder().build(data);
+    expect(html).toContain('Indicador Municipal (Inscrição) / CAEPF');
+    expect(html).toContain('9988 · CAEPF: 123.456.789/012-34');
+  });
+
+  it('suporta XML com prefixo de namespace (ex.: ns2:NFSe)', async () => {
+    const nsXml = `<?xml version="1.0" encoding="utf-8"?>
+      <ns2:NFSe xmlns:ns2="http://www.sped.fazenda.gov.br/nfse">
+        <ns2:infNFSe Id="NFS00000000000000000000000000000000000000000000001">
+          <ns2:ambGer>2</ns2:ambGer><ns2:cStat>100</ns2:cStat><ns2:nNFSe>1</ns2:nNFSe>
+          <ns2:DPS><ns2:infDPS><ns2:IBSCBS><ns2:valores><ns2:trib><ns2:CST>200</ns2:CST><ns2:cClassTrib>200046</ns2:cClassTrib></ns2:trib></ns2:valores></ns2:IBSCBS></ns2:infDPS></ns2:DPS>
+        </ns2:infNFSe>
+      </ns2:NFSe>`;
+    const data = await new DanfseXmlParser().parse(nsXml);
+    expect(data.cstClass).toBe('200 / 200046');
   });
 });

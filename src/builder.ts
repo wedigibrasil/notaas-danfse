@@ -359,7 +359,14 @@ tr.sec-title-full td {
   <tr class="row-sec-top">
     <td class="sec-title-label bg-cinza">Prestador / Fornecedor</td>
     <td class="c"><span class="lbl">CNPJ / CPF / NIF</span><span class="val">${this.esc(data.prestador.doc)}</span></td>
-    <td class="c"><span class="lbl">Indicador Municipal (Inscrição)</span><span class="val">${this.esc(data.prestador.IM)}</span></td>
+    ${(() => {
+      const caepf = data.prestador.CAEPF && data.prestador.CAEPF !== '-' ? data.prestador.CAEPF : '';
+      if (!caepf) {
+        return `<td class="c"><span class="lbl">Indicador Municipal (Inscrição)</span><span class="val">${this.esc(data.prestador.IM)}</span></td>`;
+      }
+      const im = data.prestador.IM && data.prestador.IM !== '-' ? `${data.prestador.IM} · CAEPF: ${caepf}` : `CAEPF: ${caepf}`;
+      return `<td class="c"><span class="lbl">Indicador Municipal (Inscrição) / CAEPF</span><span class="val">${this.esc(im)}</span></td>`;
+    })()}
     <td class="c"><span class="lbl">Telefone</span><span class="val">${this.esc(data.prestador.fone)}</span></td>
   </tr>
   <tr>
