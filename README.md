@@ -61,6 +61,7 @@ Teste a renderização do seu XML agora mesmo de forma visual e gratuita no noss
 | **NT-009** (`CST`/`cClassTrib` sob `<trib>` e `vAjusteBC`/`vAjusteBCISSQN`) | ✅ | `v1.0.11+` |
 | **CNPJ Alfanumérico** (padrão RFB) e **CAEPF** no prestador | ✅ | `v1.0.11+` |
 | XMLs com prefixos de namespace (`ns2:NFSe`, etc.) | ✅ | `v1.0.11+` |
+| Opções de renderização (`canhoto`, `situacao`) + sanitização de `&` e `maxXmlBytes` | ✅ | `v1.0.12+` |
 
 ---
 
@@ -87,19 +88,26 @@ const data = await parser.parse(xmlString);
 const builder = new DanfseHtmlBuilder();
 const html = builder.build(data);
 
+// Opcional: ocultar canhoto ou informar situação recebida por evento separado
+const htmlSemCanhotoCancelada = builder.build(data, {
+    canhoto: false,
+    situacao: 'cancelada', // 'valida' | 'substituida' | 'cancelada'
+});
+
 // 3. Exibir no browser ou enviar para o Puppeteer / Playwright gerar PDF
 document.getElementById('danfse-container')!.innerHTML = html;
 ```
 
-### Resolução customizada de municípios IBGE (opcional)
+### Resolução customizada de municípios IBGE e limite de tamanho do XML (opcional)
 
-A biblioteca já traz os **5.571 municípios do IBGE** embutidos. Caso queira sobrescrever a resolução com uma fonte própria, passe `DanfseParserOptions`:
+A biblioteca já traz os **5.571 municípios do IBGE** embutidos, sanitiza automaticamente `&` solto em XMLs de prefeituras e aplica um limite padrão de **5 MiB** (`maxXmlBytes`). Caso queira customizar:
 
 ```typescript
 import { DanfseXmlParser } from '@notaas/danfse-viewer';
 
 const parser = new DanfseXmlParser();
 const data = await parser.parse(xmlString, {
+    maxXmlBytes: 2 * 1024 * 1024, // 2 MiB (use 0 ou Infinity para desabilitar)
     resolveIbgeName: (cMun) => {
         if (cMun === '3550308') return { xMun: 'São Paulo', uf: 'SP' };
         return undefined; // faz fallback para o dicionário IBGE embutido

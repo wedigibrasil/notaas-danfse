@@ -10,8 +10,23 @@ import QRCode from 'qrcode';
 import type { DanfseData, DanfsePessoa, DanfsePrestador } from './types.js';
 import { getIbgeCity } from './ibge-cities.js';
 
+/** Tamanho máximo padrão do XML de entrada (5 MiB) */
+export const DEFAULT_MAX_XML_BYTES = 5 * 1024 * 1024;
+
 export interface DanfseParserOptions {
     resolveIbgeName?: (code: string) => { xMun: string; uf: string } | undefined;
+    /** Limite máximo em bytes do XML de entrada (padrão: 5 MiB; use `0` ou `Infinity` para desabilitar) */
+    maxXmlBytes?: number;
+}
+
+const utf8Encoder = new TextEncoder();
+
+function byteLengthUtf8(value: string): number {
+    return utf8Encoder.encode(value).byteLength;
+}
+
+function sanitizeXmlAmpersands(xml: string): string {
+    return xml.replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g, '&amp;');
 }
 
 // ─── Helpers do Módulo (Encapsulados) ────────────────────────────────────────
@@ -366,7 +381,21 @@ export class DanfseXmlParser extends BaseParser {
         const ibgeLookup = ibgeLookupOrOptions instanceof Map ? ibgeLookupOrOptions : undefined;
         const options = !(ibgeLookupOrOptions instanceof Map) ? ibgeLookupOrOptions : undefined;
 
-        const parsed = this.xmlParser.parse(rawXml);
+        const maxXmlBytes = options?.maxXmlBytes ?? DEFAULT_MAX_XML_BYTES;
+        if (maxXmlBytes > 0 && Number.isFinite(maxXmlBytes)) {
+            if (byteLengthUtf8(rawXml) > maxXmlBytes) {
+                throw new Error(`XML excede o tamanho máximo permitido (${maxXmlBytes} bytes).`);
+            }
+        }
+
+        const sanitizedXml = sanitizeXmlAmpersands(rawXml);
+        if (maxXmlBytes > 0 && Number.isFinite(maxXmlBytes)) {
+            if (byteLengthUtf8(sanitizedXml) > maxXmlBytes) {
+                throw new Error(`XML excede o tamanho máximo permitido (${maxXmlBytes} bytes) após sanitização.`);
+            }
+        }
+
+        const parsed = this.xmlParser.parse(sanitizedXml);
         const nfse = parsed.NFSe || parsed.retNFSe?.NFSe || parsed.NFSeProc?.NFSe || parsed;
         const infNFSe = nfse.infNFSe || nfse;
 

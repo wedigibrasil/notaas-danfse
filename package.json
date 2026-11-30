@@ -1,6 +1,6 @@
 {
   "name": "@notaas/danfse-viewer",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Parser de XML e visualizador da NFS-e Nacional para PDF/HTML. Implementação open-source de referência para o DANFSe v2.0 conforme NT-008 v1.02 e NT-009 (IBS/CBS), com suporte a CNPJ Alfanumérico e CAEPF.",
   "type": "module",
   "main": "dist/index.js",

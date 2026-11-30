@@ -200,3 +200,14 @@ export interface DanfseData {
     substituida: boolean;
     homologacao: boolean;
 }
+
+/** Situação visual do DANFSe (equivalente ao parâmetro `stc` da Receita Federal) */
+export type DanfseSituacao = 'valida' | 'substituida' | 'cancelada';
+
+/** Opções de renderização do HTML do DANFSe */
+export interface DanfseBuildOptions {
+    /** Exibe ou oculta o canhoto (padrão: `true`, quando houver número/chave) */
+    canhoto?: boolean;
+    /** Sobrescreve a situação visual da nota (útil quando cancelamento/substituição chega em evento separado do XML) */
+    situacao?: DanfseSituacao;
+}

@@ -10,15 +10,15 @@
  *   - <tr> subsequentes: campos restantes.
  */
 
-import type { DanfseData, DanfsePessoa } from './types.js';
+import type { DanfseBuildOptions, DanfseData, DanfsePessoa } from './types.js';
 import { LOGO_NFSE_PNG_BASE64 } from './logo.js';
 
 export interface IDanfseBuilder {
-    build(data: DanfseData): string;
+    build(data: DanfseData, options?: DanfseBuildOptions): string;
 }
 
 export abstract class BaseBuilder implements IDanfseBuilder {
-    public abstract build(data: DanfseData): string;
+    public abstract build(data: DanfseData, options?: DanfseBuildOptions): string;
 
     protected esc(s: string): string {
         if (!s) return '';
@@ -77,11 +77,15 @@ export class DanfseHtmlBuilder extends BaseBuilder {
 </tr>`;
     }
 
-    public build(data: DanfseData): string {
+    public build(data: DanfseData, options?: DanfseBuildOptions): string {
+        const isCancelada = options?.situacao ? options.situacao === 'cancelada' : data.cancelada;
+        const isSubstituida = options?.situacao ? options.situacao === 'substituida' : data.substituida;
+        const showCanhoto = options?.canhoto !== false && Boolean(data.canhotNumChave);
+
         const stateClasses: string[] = [];
         if (data.homologacao) stateClasses.push('homologacao');
-        if (data.cancelada) stateClasses.push('cancelada');
-        if (data.substituida) stateClasses.push('substituida');
+        if (isCancelada) stateClasses.push('cancelada');
+        if (isSubstituida) stateClasses.push('substituida');
         const cls = stateClasses.join(' ');
 
         const logoDataUri = this.getLogoUri();
@@ -500,7 +504,7 @@ tr.sec-title-full td {
   </tr>
 
   <!-- ═══ CANHOTO (Nota 11 — opcional, implementado) ═══ -->
-  ${data.canhotNumChave ? `
+  ${showCanhoto ? `
   <tr>
     <td colspan="4" style="padding-top: 40pt; padding-bottom: 4pt;">
       <table class="canhoto-table">

@@ -182,3 +182,47 @@ describe('DanfseXmlParser — v1.0.11 (NT-009, CNPJ alfanumérico, CAEPF e names
     expect(data.cstClass).toBe('200 / 200046');
   });
 });
+
+describe('DanfseXmlParser & DanfseHtmlBuilder — v1.0.12 (DanfseBuildOptions, sanitização & e maxXmlBytes)', () => {
+  it('permite ocultar o canhoto via options.canhoto = false', async () => {
+    const data = await new DanfseXmlParser().parse(SAMPLE_XML);
+    const comCanhoto = new DanfseHtmlBuilder().build(data);
+    const semCanhoto = new DanfseHtmlBuilder().build(data, { canhoto: false });
+
+    expect(comCanhoto).toContain('<table class="canhoto-table">');
+    expect(semCanhoto).not.toContain('<table class="canhoto-table">');
+  });
+
+  it('permite sobrescrever situação visual (cancelada, substituida, valida) via options.situacao', async () => {
+    const data = await new DanfseXmlParser().parse(SAMPLE_XML);
+    const builder = new DanfseHtmlBuilder();
+
+    const htmlCancelada = builder.build(data, { situacao: 'cancelada' });
+    expect(htmlCancelada).toMatch(/<div class="folha[^"]*cancelada[^"]*">/);
+    expect(htmlCancelada).not.toMatch(/<div class="folha[^"]*substituida[^"]*">/);
+
+    const htmlSubstituida = builder.build(data, { situacao: 'substituida' });
+    expect(htmlSubstituida).toMatch(/<div class="folha[^"]*substituida[^"]*">/);
+    expect(htmlSubstituida).not.toMatch(/<div class="folha[^"]*cancelada[^"]*">/);
+
+    const htmlValida = builder.build({ ...data, cancelada: true, substituida: true }, { situacao: 'valida' });
+    expect(htmlValida).not.toMatch(/<div class="folha[^"]*cancelada[^"]*">/);
+    expect(htmlValida).not.toMatch(/<div class="folha[^"]*substituida[^"]*">/);
+  });
+
+  it('sanitiza "&" não-escapado no XML preservando entidades XML válidas', async () => {
+    const dirtyXml = SAMPLE_XML.replace(
+      '<xNome>EMPRESA TESTE LTDA</xNome>',
+      '<xNome>A & B P&D &amp; Consultoria &quot;Pro&quot;</xNome>'
+    );
+    const data = await new DanfseXmlParser().parse(dirtyXml);
+    expect(data.prestador.xNome).toBe('A & B P&D & Consultoria "Pro"');
+  });
+
+  it('rejeita XML acima do limite configurado em options.maxXmlBytes', async () => {
+    const parser = new DanfseXmlParser();
+    await expect(parser.parse(SAMPLE_XML, { maxXmlBytes: 100 })).rejects.toThrow(
+      /tamanho máximo permitido/
+    );
+  });
+});
