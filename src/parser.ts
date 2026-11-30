@@ -62,9 +62,15 @@ function fmtPctStrict(v: unknown): string {
 }
 
 function fmtCnpj(raw: string): string {
+    const clean = raw.trim().replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+    if (!/^[0-9A-Z]{12}\d{2}$/.test(clean)) return raw;
+    return `${clean.slice(0,2)}.${clean.slice(2,5)}.${clean.slice(5,8)}/${clean.slice(8,12)}-${clean.slice(12)}`;
+}
+
+function fmtCaepf(raw: string): string | undefined {
     const d = raw.replace(/\D/g, '');
-    if (d.length !== 14) return raw;
-    return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`;
+    if (d.length !== 14) return undefined;
+    return `${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6,9)}/${d.slice(9,12)}-${d.slice(12)}`;
 }
 
 function fmtCpf(raw: string): string {
@@ -225,6 +231,7 @@ export abstract class BaseParser {
         this.xmlParser = new XMLParser({
             ignoreAttributes:    false,
             attributeNamePrefix: '@_',
+            removeNSPrefix:      true,
             parseTagValue:       false,
             parseAttributeValue: false,
             trimValues:          true,
@@ -392,9 +399,13 @@ export class DanfseXmlParser extends BaseParser {
         const prestEndSrc = prest.end ? prest : emit;
         const prestEnder = this.extractEndereco(prestEndSrc as Record<string, unknown>);
 
+        const rawCaepf = prest.CAEPF ?? emit.CAEPF;
+        const formattedCaepf = rawCaepf != null ? fmtCaepf(String(rawCaepf)) : undefined;
+
         const prestador: DanfsePrestador = {
             doc:          this.extractDoc(prest.CNPJ || prest.CPF ? prest : emit as Record<string, unknown>),
             IM:           str(prest.IM || emit.IM),
+            ...(formattedCaepf ? { CAEPF: formattedCaepf } : {}),
             fone:         str(prestMerged.fone),
             xNome:        trunc(str(prestMerged.xNome), 80),
             municipioUf:  trunc(prestEnder.municipioUf, 37),
@@ -468,6 +479,7 @@ export class DanfseXmlParser extends BaseParser {
         const exigSusp = tribMun.exigSusp || {};
         const bm = tribMun.BM || {};
         const vDedRed = valores.vDedRed || {};
+        const vAjusteBC = valores.vAjusteBC || {};
 
         const tribFed = trib.tribFed || {};
         const pisCofins = tribFed.piscofins || tribFed.pisCofins || {};
@@ -638,7 +650,10 @@ export class DanfseXmlParser extends BaseParser {
             nProcesso:    str(exigSusp.nProcesso),
             tpBM:         trunc(TP_BM_MAP[String(valoresNFSe.tpBM)] || str(valoresNFSe.tpBM), 40),
             calcBM:       fmtMoney(valoresNFSe.vCalcBM || bm.vRedBCBM),
-            totDedRed:    fmtMoney(toNum(vDedRed.vDR) + toNum(valoresNFSe.vCalcDR) + toNum(get(ibscbsValores as Record<string, unknown>, 'vCalcReeRepRes'))),
+            totDedRed:    (() => {
+                const base = toNum(vDedRed.vDR) + toNum(valoresNFSe.vCalcDR) + toNum(get(ibscbsValores as Record<string, unknown>, 'vCalcReeRepRes'));
+                return fmtMoney(base > 0 ? base : toNum(vAjusteBC.vAjusteBCISSQN));
+            })(),
             vDescIncondISSQN: fmtMoney(vDescCondIncond.vDescIncond),
             vBC:          fmtMoney(valoresNFSe.vBC),
             pAliqAplic:   fmtPct(valoresNFSe.pAliqAplic),
@@ -665,7 +680,7 @@ export class DanfseXmlParser extends BaseParser {
             })(),
             exibirPisCofins,
             tpRetPisCofins: trunc(TP_RET_PIS_COFINS_MAP[String(pisCofins.tpRetPisCofins)] || str(pisCofins.tpRetPisCofins), 35),
-            cstClass:     `${str(gIBSCBS.CST)} / ${str(gIBSCBS.cClassTrib)}`,
+            cstClass:     `${str(gIBSCBS.CST ?? ibscbsTrib.CST)} / ${str(gIBSCBS.cClassTrib ?? ibscbsTrib.cClassTrib)}`,
             // Antes do merge do IBSCBS acima, cIndOp (infDPS) e cLocalidadeIncid/xLocalidadeIncid
             // (infNFSe) vinham de blocos diferentes que a lib não juntava — daí o fallback
             // manual pra infNFSe.IBSCBS aqui. Com `ibscbs` já mesclado, não precisa mais.

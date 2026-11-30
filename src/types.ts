@@ -29,6 +29,8 @@ export interface DanfsePessoa {
 
 /** Dados do prestador (estende Pessoa com campos tributários) */
 export interface DanfsePrestador extends DanfsePessoa {
+    /** Cadastro de Atividade Econômica da Pessoa Física (CAEPF — opcional, formatado) */
+    CAEPF?: string;
     /** Simples Nacional na Data de Competência (descrição) */
     opSimpNac: string;
     /** Regime de Apuração Tributária pelo SN (descrição) */
