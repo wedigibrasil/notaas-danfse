@@ -1,7 +1,7 @@
 {
   "name": "@notaas/danfse-viewer",
   "version": "1.0.11",
-  "description": "Parser de XML e visualizador da NFS-e Nacional para PDF/HTML. Implementação open-source de referência para o DANFSe v2.0 conforme a Nota Técnica NT-008.",
+  "description": "Parser de XML e visualizador da NFS-e Nacional para PDF/HTML. Implementação open-source de referência para o DANFSe v2.0 conforme NT-008 v1.02 e NT-009 (IBS/CBS), com suporte a CNPJ Alfanumérico e CAEPF.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -16,8 +16,14 @@
     "nfse-nacional",
     "xml-nfse-pdf",
     "nota-tecnica-008",
+    "nota-tecnica-009",
+    "reforma-tributaria",
+    "ibs-cbs",
+    "cnpj-alfanumerico",
+    "caepf",
     "pdf-generator",
-    "nota-fiscal-eletronica"
+    "nota-fiscal-eletronica",
+    "notaas"
   ],
   "author": "we.digi",
   "license": "MIT",
