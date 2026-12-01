@@ -44,6 +44,15 @@ function toNum(v: unknown): number {
     return isNaN(n) ? 0 : n;
 }
 
+function parseOptNum(v: unknown): number | undefined {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+    if (typeof v !== 'string') return undefined;
+    const trimmed = v.trim();
+    if (trimmed === '') return undefined;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : undefined;
+}
+
 function fmtMoney(v: unknown): string {
     const n = toNum(v);
     if (n === 0) return DASH;
@@ -680,8 +689,19 @@ export class DanfseXmlParser extends BaseParser {
             tpBM:         trunc(TP_BM_MAP[String(valoresNFSe.tpBM)] || str(valoresNFSe.tpBM), 40),
             calcBM:       fmtMoney(valoresNFSe.vCalcBM || bm.vRedBCBM),
             totDedRed:    (() => {
-                const base = toNum(vDedRed.vDR) + toNum(valoresNFSe.vCalcDR) + toNum(get(ibscbsValores as Record<string, unknown>, 'vCalcReeRepRes'));
-                return fmtMoney(base > 0 ? base : toNum(vAjusteBC.vAjusteBCISSQN));
+                // Precedência para dedução/redução da BC do ISSQN (evita somar valor declarado na DPS
+                // com o equivalente já calculado pela SEFIN em infNFSe.valores.vCalcDR):
+                // 1) valoresNFSe.vCalcDR -> 2) vDedRed.vDR -> 3) vAjusteBC.vAjusteBCISSQN (NT-009).
+                // Usa parseOptNum + ?? para respeitar <vCalcDR>0.00</vCalcDR> explícito sem cair no fallback.
+                // vCalcReeRepRes (infNFSe.IBSCBS.valores) representa reembolso/repasse/ressarcimento
+                // calculado no bloco IBSCBS (regime distinto do ISSQN) e é somado ao total.
+                const dedRedIssqn =
+                    parseOptNum(valoresNFSe.vCalcDR) ??
+                    parseOptNum(vDedRed.vDR) ??
+                    parseOptNum(vAjusteBC.vAjusteBCISSQN) ??
+                    0;
+                const reeRepRes = toNum(get(ibscbsValores as Record<string, unknown>, 'vCalcReeRepRes'));
+                return fmtMoney(dedRedIssqn + reeRepRes);
             })(),
             vDescIncondISSQN: fmtMoney(vDescCondIncond.vDescIncond),
             vBC:          fmtMoney(valoresNFSe.vBC),

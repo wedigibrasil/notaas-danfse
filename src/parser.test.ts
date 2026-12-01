@@ -226,3 +226,119 @@ describe('DanfseXmlParser & DanfseHtmlBuilder — v1.0.12 (DanfseBuildOptions, s
     );
   });
 });
+
+describe('DanfseXmlParser — totDedRed (precedência sem dupla contagem)', () => {
+  it('não duplica quando vDedRed.vDR e valoresNFSe.vCalcDR possuem o mesmo valor (caso produção Goiânia)', async () => {
+    const xml = SAMPLE_XML
+      .replace(
+        '<valores><vLiq>100.00</vLiq></valores>',
+        '<valores><vCalcDR>17216.82</vCalcDR><vLiq>100.00</vLiq></valores>'
+      )
+      .replace(
+        '<vServPrest><vServ>100.00</vServ></vServPrest>',
+        '<vServPrest><vServ>100.00</vServ></vServPrest><vDedRed><vDR>17216.82</vDR></vDedRed>'
+      );
+    const data = await new DanfseXmlParser().parse(xml);
+    expect(normSpace(data.totDedRed)).toBe('R$ 17.216,82');
+  });
+
+  it('usa vDedRed.vDR como fallback quando vCalcDR está ausente', async () => {
+    const xml = SAMPLE_XML.replace(
+      '<vServPrest><vServ>100.00</vServ></vServPrest>',
+      '<vServPrest><vServ>100.00</vServ></vServPrest><vDedRed><vDR>17216.82</vDR></vDedRed>'
+    );
+    const data = await new DanfseXmlParser().parse(xml);
+    expect(normSpace(data.totDedRed)).toBe('R$ 17.216,82');
+  });
+
+  it('prioriza vCalcDR quando diverge de vDedRed.vDR', async () => {
+    const xml = SAMPLE_XML
+      .replace(
+        '<valores><vLiq>100.00</vLiq></valores>',
+        '<valores><vCalcDR>15000.00</vCalcDR><vLiq>100.00</vLiq></valores>'
+      )
+      .replace(
+        '<vServPrest><vServ>100.00</vServ></vServPrest>',
+        '<vServPrest><vServ>100.00</vServ></vServPrest><vDedRed><vDR>17216.82</vDR></vDedRed>'
+      );
+    const data = await new DanfseXmlParser().parse(xml);
+    expect(normSpace(data.totDedRed)).toBe('R$ 15.000,00');
+  });
+
+  it('usa vAjusteBC.vAjusteBCISSQN (NT-009) apenas como fallback e prioriza vCalcDR quando ambos existem', async () => {
+    const semVCalcDR = SAMPLE_XML.replace(
+      '<vServPrest><vServ>100.00</vServ></vServPrest>',
+      '<vServPrest><vServ>100.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>320.45</vAjusteBCISSQN></vAjusteBC>'
+    );
+    const dataSemCalc = await new DanfseXmlParser().parse(semVCalcDR);
+    expect(normSpace(dataSemCalc.totDedRed)).toBe('R$ 320,45');
+
+    const comVCalcDR = semVCalcDR.replace(
+      '<valores><vLiq>100.00</vLiq></valores>',
+      '<valores><vCalcDR>300.00</vCalcDR><vLiq>100.00</vLiq></valores>'
+    );
+    const dataComCalc = await new DanfseXmlParser().parse(comVCalcDR);
+    expect(normSpace(dataComCalc.totDedRed)).toBe('R$ 300,00');
+  });
+
+  it('soma vCalcReeRepRes (IBSCBS) ao valor de dedução ISSQN sem duplicar vDR com vCalcDR', async () => {
+    const apenasReeRepRes = SAMPLE_XML.replace(
+      '<vBC>96.00</vBC>',
+      '<vCalcReeRepRes>500.00</vCalcReeRepRes><vBC>96.00</vBC>'
+    );
+    const dataApenas = await new DanfseXmlParser().parse(apenasReeRepRes);
+    expect(normSpace(dataApenas.totDedRed)).toBe('R$ 500,00');
+
+    const comVCalcDREvDR = apenasReeRepRes
+      .replace(
+        '<valores><vLiq>100.00</vLiq></valores>',
+        '<valores><vCalcDR>17216.82</vCalcDR><vLiq>100.00</vLiq></valores>'
+      )
+      .replace(
+        '<vServPrest><vServ>100.00</vServ></vServPrest>',
+        '<vServPrest><vServ>100.00</vServ></vServPrest><vDedRed><vDR>17216.82</vDR></vDedRed>'
+      );
+    const dataCombinado = await new DanfseXmlParser().parse(comVCalcDREvDR);
+    expect(normSpace(dataCombinado.totDedRed)).toBe('R$ 17.716,82');
+
+    const comAjusteBC = apenasReeRepRes.replace(
+      '<vServPrest><vServ>100.00</vServ></vServPrest>',
+      '<vServPrest><vServ>100.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>25.50</vAjusteBCISSQN></vAjusteBC>'
+    );
+    const dataAjuste = await new DanfseXmlParser().parse(comAjusteBC);
+    expect(normSpace(dataAjuste.totDedRed)).toBe('R$ 525,50');
+  });
+
+  it('respeita <vCalcDR>0.00</vCalcDR> explícito sem cair no fallback de vDR ou vAjusteBCISSQN', async () => {
+    const zeroComVDR = SAMPLE_XML
+      .replace(
+        '<valores><vLiq>100.00</vLiq></valores>',
+        '<valores><vCalcDR>0.00</vCalcDR><vLiq>100.00</vLiq></valores>'
+      )
+      .replace(
+        '<vServPrest><vServ>100.00</vServ></vServPrest>',
+        '<vServPrest><vServ>100.00</vServ></vServPrest><vDedRed><vDR>17216.82</vDR></vDedRed>'
+      );
+    const dataZeroComVDR = await new DanfseXmlParser().parse(zeroComVDR);
+    expect(dataZeroComVDR.totDedRed).toBe('-');
+
+    const zeroComAjusteBC = SAMPLE_XML
+      .replace(
+        '<valores><vLiq>100.00</vLiq></valores>',
+        '<valores><vCalcDR>0.00</vCalcDR><vLiq>100.00</vLiq></valores>'
+      )
+      .replace(
+        '<vServPrest><vServ>100.00</vServ></vServPrest>',
+        '<vServPrest><vServ>100.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>25.50</vAjusteBCISSQN></vAjusteBC>'
+      );
+    const dataZeroComAjuste = await new DanfseXmlParser().parse(zeroComAjusteBC);
+    expect(dataZeroComAjuste.totDedRed).toBe('-');
+
+    const zeroIsolado = SAMPLE_XML.replace(
+      '<valores><vLiq>100.00</vLiq></valores>',
+      '<valores><vCalcDR>0.00</vCalcDR><vLiq>100.00</vLiq></valores>'
+    );
+    const dataZeroIsolado = await new DanfseXmlParser().parse(zeroIsolado);
+    expect(dataZeroIsolado.totDedRed).toBe('-');
+  });
+});
